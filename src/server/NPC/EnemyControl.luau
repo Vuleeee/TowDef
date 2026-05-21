@@ -1,68 +1,77 @@
 --!strict
-local EnemyController = {}
+local EnemyControl = {}
 
--- Requires
-local TowerService = require(script.Parent.Parent.Towers:WaitForChild("TowerService"))
+function EnemyControl.Move(enemy: Model, speed: number, attackRange: number, attackDamage: number, attackCooldown: number)
+	local root = enemy.PrimaryPart
+	if not root then 
+		warn("EnemyControl: Missing PrimaryPart for " .. enemy.Name)
+		return 
+	end
 
-function EnemyController.Move(npc: Model, speed: number)
-	local root = npc.PrimaryPart
-	if not root then return end
 
-	local alignPos = root:WaitForChild("PhysicsDrive") :: AlignPosition
-	local alignOri = root:WaitForChild("PhysicsTurn") :: AlignOrientation
+	for _, part in ipairs(enemy:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+		end
+	end
+	root.Anchored = true -- Keep root anchored so Roblox physics engine doesn't drop it through the floor
+
+	local physicsDrive = root:FindFirstChild("PhysicsDrive")
+	if physicsDrive then physicsDrive:Destroy() end
+
+	local lastAttackTime = 0
+	local currentCooldown = attackCooldown or 1.0 
 
 	task.spawn(function()
-		local _lastAttackTime = 0
-
-		local myRange = npc:GetAttribute("AttackRange") or 15
-		local attackCooldown = npc:GetAttribute("AttackCooldown") or 1.5
-
-		while npc and npc.Parent and root and root.Parent do
-			task.wait(0.1)
-
-			local towerPos = Vector3.new(0, root.Position.Y, 0)
-			local distanceToTower = (root.Position - towerPos).Magnitude
-
-			if distanceToTower <= myRange then
-				alignPos.Position = root.Position
-				alignOri.CFrame = CFrame.lookAt(root.Position, towerPos)
-
-				if tick() - _lastAttackTime >= attackCooldown then
-					_lastAttackTime = tick()
-
-					TowerService.TakeDamage(3, npc) 
-					print(npc.Name .. " struck the tower from a range of " .. math.floor(distanceToTower))
-				end
-
-				continue 
+		while enemy.Parent and root and root.Parent do
+			-- Get the current real-time world CFrame position of the enemy model pivot
+			local currentCFrame = enemy:GetPivot()
+			local currentPos = currentCFrame.Position
+			
+			local towerPosition = Vector3.new(0, currentPos.Y, 0)
+			local mainTower = workspace:FindFirstChild("MainTower")
+			if mainTower and mainTower.PrimaryPart then
+				towerPosition = Vector3.new(mainTower.PrimaryPart.Position.X, currentPos.Y, mainTower.PrimaryPart.Position.Z)
 			end
 
-			local enemiesFolder = workspace:FindFirstChild("Enemies")
-			local queueIndex = 0
+			local distanceVector = towerPosition - currentPos
+			local flatDistance = Vector3.new(distanceVector.X, 0, distanceVector.Z).Magnitude
 
-			if enemiesFolder then
-				for _, other in ipairs(enemiesFolder:GetChildren()) do
-					if other:IsA("Model") and other ~= npc and other.PrimaryPart then
-						local myDist = (root.Position - Vector3.new(0,0,0)).Magnitude
-						local otherDist = (other.PrimaryPart.Position - Vector3.new(0,0,0)).Magnitude
+			if flatDistance <= attackRange then
+				if distanceVector.Magnitude > 0.1 then
+					local targetCFrame = CFrame.lookAt(currentPos, towerPosition)
+					enemy:PivotTo(targetCFrame)
+				end
 
-						if otherDist < myDist then
-							queueIndex += 1
-						end
+				
+				if tick() - lastAttackTime >= currentCooldown then
+					lastAttackTime = tick()
+					print("[NPC ATTACK] " .. enemy.Name .. " attacking at distance: " .. math.floor(flatDistance))
+					
+					local parentFolder = script.Parent
+					local serverFolder = parentFolder and parentFolder.Parent
+					local towersFolder = serverFolder and serverFolder:FindFirstChild("Towers")
+					local towerServiceModule = towersFolder and towersFolder:FindFirstChild("TowerService")
+					
+					if towerServiceModule then
+						local TowerService = require(towerServiceModule) :: any
+						TowerService.TakeDamage(attackDamage, enemy)
 					end
 				end
-			end
-
-			local stoppingDistance = 7 + (queueIndex * 4.5) 
-
-			if distanceToTower > stoppingDistance then
-				alignPos.Position = towerPos
-				alignOri.CFrame = CFrame.lookAt(root.Position, towerPos)
 			else
-				alignPos.Position = root.Position
+				if distanceVector.Magnitude > 0.1 then
+					local direction = distanceVector.Unit
+					local nextPosition = currentPos + (direction * (speed * 0.03))
+					
+					local moveCFrame = CFrame.lookAt(nextPosition, towerPosition)
+					
+					enemy:PivotTo(moveCFrame)
+				end
 			end
+			
+			task.wait(0.03)
 		end
 	end)
 end
 
-return EnemyController
+return EnemyControl

@@ -46,8 +46,9 @@ function EnemyFactory.CreateModularBase(config: {
 
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
-	root.Size = config.Size
+	root.Size = config.Size or Vector3.new(4, 4, 4)
 	root.Color = config.Color
+	
 	root.Material = Enum.Material.SmoothPlastic
 
 	root.Anchored = false 
@@ -68,27 +69,6 @@ function EnemyFactory.CreateModularBase(config: {
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "MovementAttachment"
 	attachment.Parent = root
-
-	local alignPos = Instance.new("AlignPosition")
-	alignPos.Name = "PhysicsDrive"
-	alignPos.Mode = Enum.PositionAlignmentMode.OneAttachment
-	alignPos.Attachment0 = attachment
-
-	alignPos.MaxVelocity = config.Speed 
-	alignPos.MaxForce = 200000 
-	alignPos.Responsiveness = 10
-
-	alignPos.Position = root.Position 
-	alignPos.Parent = root
-
-	local alignOri = Instance.new("AlignOrientation")
-	alignOri.Name = "PhysicsTurn"
-	alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	alignOri.Attachment0 = attachment
-	alignOri.MaxTorque = 400000
-	alignOri.Responsiveness = 15
-	alignOri.CFrame = root.CFrame
-	alignOri.Parent = root
 
 	npc:SetAttribute("Speed", config.Speed)
 	npc:SetAttribute("AttackRange", config.AttackRange)

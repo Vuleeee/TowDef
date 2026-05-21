@@ -17,6 +17,7 @@
 
     "StarterPlayer": {
       "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
         "Client": {
           "$path": "src/client"
         }
@@ -25,38 +26,36 @@
 
     "Workspace": {
       "$properties": {
-        "FilteringEnabled": true
+        "FilteringEnabled": true,
+        "StreamingEnabled": false
       },
       "Baseplate": {
         "$className": "Part",
         "$properties": {
           "Anchored": true,
-          "Color": [
-            0.38823,
-            0.37254,
-            0.38823
-          ],
+          "Color": [0.5, 0.5, 0.5],
           "Locked": true,
-          "Position": [
-            0,
-            -10,
-            0
-          ],
-          "Size": [
-            512,
-            20,
-            512
-          ]
+          "Position": [0, -10, 0],
+          "Size": [512, 20, 512]
+        }
+      },
+      "MainTower": {
+        "$className": "Model",
+        "HumanoidRootPart": {
+          "$className": "Part",
+          "$properties": {
+            "Anchored": true,
+            "Color": [1, 0, 0],
+            "Material": "SmoothPlastic",
+            "Position": [0, 5, 0],
+            "Size": [10, 10, 10]
+          }
         }
       }
     },
     "Lighting": {
       "$properties": {
-        "Ambient": [
-          0,
-          0,
-          0
-        ],
+        "Ambient": [0.6, 0.6, 0.6],
         "Brightness": 2,
         "GlobalShadows": true,
         "Outlines": false,

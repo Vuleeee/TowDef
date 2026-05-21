@@ -3,9 +3,12 @@ local TowersFolder = script.Parent:WaitForChild("Towers")
 local NPCFolder = script.Parent:WaitForChild("NPC")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local oldReady = ReplicatedStorage:FindFirstChild("ReadyEvent")
+if oldReady then oldReady:Destroy() end
 
-local ReadyEvent = ReplicatedStorage:FindFirstChild("ReadyEvent") or Instance.new("RemoteEvent", ReplicatedStorage)
+local ReadyEvent = Instance.new("RemoteEvent")
 ReadyEvent.Name = "ReadyEvent"
+ReadyEvent.Parent = ReplicatedStorage
 
 local UpgradeEvent = ReplicatedStorage:FindFirstChild("UpgradeEvent") or Instance.new("RemoteEvent", ReplicatedStorage)
 UpgradeEvent.Name = "UpgradeEvent"
@@ -13,22 +16,14 @@ UpgradeEvent.Name = "UpgradeEvent"
 local GameOverEvent = ReplicatedStorage:FindFirstChild("GameOverEvent") or Instance.new("RemoteEvent", ReplicatedStorage)
 GameOverEvent.Name = "GameOverEvent"
 
-
 local TowerModel = require(TowersFolder:WaitForChild("TowerModel"))
 local TowerService = require(TowersFolder:WaitForChild("TowerService"))
 local EnemyFactory = require(NPCFolder:WaitForChild("EnemyFactory"))
 local EnemyController = require(NPCFolder:WaitForChild("EnemyControl"))
 
-
 local currentWave = 0
 local waveActive = false
-local isReady = false 
 local gameIsRunning = true 
-
-
-ReadyEvent.OnServerEvent:Connect(function(player)
-	isReady = true
-end)
 
 UpgradeEvent.OnServerEvent:Connect(function(player, statName: string)
 	TowerService.Upgrade(statName)
@@ -53,18 +48,16 @@ local function RollComponent(pool: { { Weight: number, Value: any } }): any
 	end
 end
 
-
 local function SpawnWave()
-	if not gameIsRunning then return end
-	currentWave += 1
+	if not gameIsRunning or waveActive then return end
 	waveActive = true
+	currentWave += 1
 	print("--- STARTING WAVE " .. currentWave .. " ---")
 
 	local folder = workspace:FindFirstChild("Enemies") or Instance.new("Folder", workspace)
 	folder.Name = "Enemies"
 
 	local spawnCount = math.min(15, 5 + (currentWave * 2))
-
 
 	local HealthPool = {
 		{Weight = 60, Value = {Type = "Normal", HP = 100, Color = Color3.fromRGB(200, 50, 50), Size = Vector3.new(4, 4, 4)}},
@@ -75,7 +68,7 @@ local function SpawnWave()
 	local MovementPool = {
 		{Weight = 50, Value = {Type = "Walking", Speed = 12, Height = 2}},
 		{Weight = 30, Value = {Type = "Running", Speed = 24, Height = 2}},
-		{Weight = 20, Value = {Type = "Flying", Speed = 14, Height = 15}}
+		{Weight = 20, Value = {Type = "Flying", Speed = 14, Height = 5}}
 	}
 
 	local AttackRangePool = {
@@ -90,7 +83,6 @@ local function SpawnWave()
 		{Weight = 20, Value = {Type = "RapidSpeed", Cooldown = 0.4}}
 	}
 
-
 	for i = 1, spawnCount do
 		if not gameIsRunning then break end 
 
@@ -99,79 +91,74 @@ local function SpawnWave()
 		local rangeComp = RollComponent(AttackRangePool)
 		local speedComp = RollComponent(AttackSpeedPool)
 
+		local enemyType = hpComp and hpComp.Type or "Normal"
+		local enemyHP = hpComp and hpComp.HP or 100
+		local enemyColor = hpComp and hpComp.Color or Color3.fromRGB(200, 50, 50)
+		local enemySize = hpComp and hpComp.Size or Vector3.new(4, 4, 4)
+		
+		local enemySpeed = moveComp and moveComp.Speed or 12
+		local enemyRange = rangeComp and rangeComp.Range or 12
+		local enemyCooldown = speedComp and speedComp.Cooldown or 1.5
+
+		local damageStat = 15
+		if enemyType == "Tanky" then
+			damageStat = 40
+		elseif enemyType == "Fragile" then
+			damageStat = 8
+		end
+
 		local enemyConfig = {
-			Name = hpComp.Type .. "_" .. moveComp.Type .. "_" .. rangeComp.Type,
-			Color = hpComp.Color,
-			Size = hpComp.Size,
-			MaxHealth = hpComp.HP + (currentWave * 12),
-			Speed = moveComp.Speed,
-			AttackRange = rangeComp.Range,
-			AttackCooldown = speedComp.Cooldown
+			Name = enemyType .. "_" .. (moveComp and moveComp.Type or "Walking") .. "_" .. (rangeComp and rangeComp.Type or "ShortRange"),
+			Color = enemyColor,
+			Size = enemySize,
+			MaxHealth = enemyHP + (currentWave * 12),
+			Speed = enemySpeed,
+			AttackRange = enemyRange,
+			AttackCooldown = enemyCooldown,
+			Damage = damageStat
 		}
 
+		local SPAWN_RADIUS = 150 
 		local angle = math.rad(math.random(0, 360))
-		local spawnPos = Vector3.new(math.cos(angle) * 100, moveComp.Height, math.sin(angle) * 100)
+		local spawnPos = Vector3.new(math.cos(angle) * SPAWN_RADIUS, 2, math.sin(angle) * SPAWN_RADIUS)
 
 		local enemy = EnemyFactory.CreateModularBase(enemyConfig)
-		enemy.Parent = folder
-		enemy:SetPrimaryPartCFrame(CFrame.new(spawnPos))
+		if enemy then
+			enemy.Parent = folder
+			enemy:SetPrimaryPartCFrame(CFrame.new(spawnPos))
 
-		EnemyController.Move(enemy, enemyConfig.Speed)
-		task.wait(0.7)
+			EnemyController.Move(
+				enemy, 
+				enemyConfig.Speed, 
+				enemyConfig.AttackRange, 
+				enemyConfig.Damage, 
+				enemyConfig.AttackCooldown
+			)
+		end
+		
+		task.wait(0.5)
 	end
-
-	if currentWave % 5 == 0 and gameIsRunning then
-		print(" WARNING: BOSS WAVE DETECTED! A MEGA BOSS HAS SPAWNED! ")
-		task.wait(2) 
-
-		local bossConfig = {
-			Name = "OMEGA_BOSS_W" .. currentWave,
-			Color = Color3.fromRGB(30, 30, 30), 
-			Size = Vector3.new(12, 12, 12),      
-			MaxHealth = 1500 + (currentWave * 300), 
-			Speed = 6,                          
-			AttackRange = 25,                   
-			AttackCooldown = 2.0                
-		}
-
-		local bossAngle = math.rad(math.random(0, 360))
-		local bossSpawnPos = Vector3.new(math.cos(bossAngle) * 110, 6, math.sin(bossAngle) * 110)
-
-		local bossEnemy = EnemyFactory.CreateModularBase(bossConfig)
-		bossEnemy.Parent = folder
-		bossEnemy:SetPrimaryPartCFrame(CFrame.new(bossSpawnPos))
-
-		EnemyController.Move(bossEnemy, bossConfig.Speed)
-	end
-
 
 	while #folder:GetChildren() > 0 and gameIsRunning do
+		if TowerService.IsGameOver() then
+			gameIsRunning = false
+			break
+		end
 		task.wait(1)
 	end
 
 	waveActive = false
-
-
-	if gameIsRunning then
-		print("Wave " .. currentWave .. " Completely Cleared!")
-		TowerService.RewardWaveClear(currentWave) 
-		ReadyEvent:FireAllClients()
-	else
-
-		for _, enemy in folder:GetChildren() do
-			if enemy:IsA("Model") and enemy.PrimaryPart then
-				local drive = enemy:FindFirstChild("PhysicsDrive", true) :: AlignPosition
-				if drive then drive.Position = enemy.PrimaryPart.Position end
-			end
-		end
-	end
+	TowerService.RewardWaveClear(currentWave) 
+	ReadyEvent:FireAllClients()
 end
 
+ReadyEvent.OnServerEvent:Connect(function(player)
+	if not waveActive then
+		task.spawn(SpawnWave)
+	end
+end)
 
 local function InitializeGame()
-	print("Initializing Game Matrix...")
-
-
 	local PhysicsService = game:GetService("PhysicsService")
 	if not PhysicsService:IsCollisionGroupRegistered("Enemies") then
 		PhysicsService:RegisterCollisionGroup("Enemies")
@@ -179,21 +166,20 @@ local function InitializeGame()
 	PhysicsService:CollisionGroupSetCollidable("Enemies", "Enemies", true)
 	PhysicsService:CollisionGroupSetCollidable("Enemies", "Default", true)
 
+	game:GetService("Players").PlayerAdded:Connect(function(player)
+		local replica = Instance.new("Part")
+		replica.Name = player.Name .. "_NetworkAnchor"
+		replica.Size = Vector3.new(1, 1, 1)
+		replica.Position = Vector3.new(0, 2, 0)
+		replica.Transparency = 1
+		replica.Anchored = true
+		replica.CanCollide = false
+		replica.Parent = workspace
+		player.ReplicationFocus = replica
+	end)
+
 	TowerModel.Build() 
 	TowerService.Initialize()
-
-
-	task.spawn(function()
-		while gameIsRunning do
-			if not waveActive and gameIsRunning then
-				repeat task.wait(0.5) until isReady == true or not gameIsRunning
-				if not gameIsRunning then break end
-				isReady = false 
-				SpawnWave()
-			end
-			task.wait(1)
-		end
-	end)
 end
 
 InitializeGame()

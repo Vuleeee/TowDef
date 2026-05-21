@@ -1,22 +1,18 @@
 --!strict
 local TowerService = {}
 
-
 local Credits = 100 
 local CurrentHealth = 1000
 local gameIsOver = false
 
 local Upgrades = {
-
 	Damage = 1,
-	Range = 1,             
+	Range = 1,              
 	FireRate = 1,
 	CritChance = 0,
 	CritMultiplier = 1,
 	RapidFireChance = 0,
 	RapidFireDuration = 0,
-
-
 	MaxHealth = 1,
 	HealthRegen = 0,
 	PercentageDefense = 0,
@@ -27,32 +23,38 @@ local Upgrades = {
 
 local UPGRADE_BASE_COST = 50
 
-
 function TowerService.GetStats()
 	return {
-
 		Damage = 20 + (Upgrades.Damage * 10),
 		FireRate = 1 / (1 + (Upgrades.FireRate * 0.15)),
 		CritChance = Upgrades.CritChance * 0.05,
 		CritMultiplier = 2.0 + (Upgrades.CritMultiplier * 0.25),
 		RapidChance = Upgrades.RapidFireChance * 0.02,
 		RapidDuration = Upgrades.RapidFireDuration * 0.5,
-
 		MaxHealth = 1000 + (Upgrades.MaxHealth * 250),
 		HealthRegen = Upgrades.HealthRegen * 2,
 		PercentDefense = math.min(0.75, Upgrades.PercentageDefense * 0.03),
 		AbsoluteDefense = Upgrades.AbsoluteDefense * 1.5,
 		ThornDamage = Upgrades.ThornDamage * 3,
 		LifeSteal = Upgrades.LifeSteal * 0.02,
-
 		Credits = Credits
 	}
+end
+
+local function UpdateVisualHealthHUD(stats: any)
+	local mainTower = workspace:FindFirstChild("MainTower")
+	if mainTower then
+		local visualBar = mainTower:FindFirstChild("Bar", true) :: Frame?
+		if visualBar and visualBar:IsA("Frame") then
+			local healthRatio = math.clamp(CurrentHealth / stats.MaxHealth, 0, 1)
+			visualBar.Size = UDim2.new(healthRatio, 0, 1, 0)
+		end
+	end
 end
 
 function TowerService.TakeDamage(amount: number, attackerNpc: Model?)
 	if gameIsOver then return end
 	local stats = TowerService.GetStats()
-
 
 	local incomingDamage = amount
 	incomingDamage = incomingDamage - stats.AbsoluteDefense
@@ -61,44 +63,27 @@ function TowerService.TakeDamage(amount: number, attackerNpc: Model?)
 
 	CurrentHealth = math.max(0, CurrentHealth - incomingDamage)
 
-
-	if attackerNpc and attackerNpc.Parent and stats.ThornDamage > 0 then
-		local enemyHum = attackerNpc:FindFirstChild("Humanoid") :: Humanoid
-		if enemyHum and enemyHum.Health > 0 then
-			enemyHum.Health = math.max(0, enemyHum.Health - stats.ThornDamage)
-			print(" Thorns dealt " .. stats.ThornDamage .. " feedback damage to " .. attackerNpc.Name)
-
-
-			if enemyHum.Health <= 0 then
-				local maxHp = enemyHum.MaxHealth
-				attackerNpc:Destroy()
-				TowerService.RewardKill(maxHp)
-			end
-		end
-	end
-
-
-	local mainTower = workspace:FindFirstChild("MainTower")
-	if mainTower then
-		local label = mainTower:FindFirstChild("HealthLabel", true) :: TextLabel
-		if label then label.Text = math.floor(CurrentHealth) .. " / " .. stats.MaxHealth end
-	end
+	UpdateVisualHealthHUD(stats)
 
 	if CurrentHealth <= 0 then
 		gameIsOver = true
 		local ReplicatedStorage = game:GetService("ReplicatedStorage")
 		local GameOverEvent = ReplicatedStorage:WaitForChild("GameOverEvent") :: RemoteEvent
 		GameOverEvent:FireAllClients()
+		
+		local enemyFolder = workspace:FindFirstChild("Enemies")
+		if enemyFolder then
+			enemyFolder:ClearAllChildren()
+		end
 	end
 end
-
 
 local function CreateLaser(from: Vector3, to: Vector3, isRapid: boolean)
 	local laser = Instance.new("Part")
 	laser.Name = "TowerLaser"
 	laser.Anchored = true
 	laser.CanCollide = false
-	laser.Material = Enum.Material.Neon
+	laser.Material = Enum.Material.SmoothPlastic
 	laser.Color = isRapid and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(255, 0, 0)
 
 	local dist = (from - to).Magnitude
@@ -108,14 +93,14 @@ local function CreateLaser(from: Vector3, to: Vector3, isRapid: boolean)
 	game:GetService("Debris"):AddItem(laser, 0.05)
 end
 
-
 local function FindTarget(range: number)
 	local folder = workspace:FindFirstChild("Enemies")
 	if not folder then return nil end
 	local closest, dist = nil, range
 	for _, enemy in ipairs(folder:GetChildren()) do
-		local root = enemy:FindFirstChild("HumanoidRootPart") :: BasePart
-		local hum = enemy:FindFirstChild("Humanoid") :: Humanoid
+		if enemy.Name == "MainTower" then continue end
+		local root = enemy:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = enemy:FindFirstChild("Humanoid") :: Humanoid?
 		if root and hum and hum.Health > 0 then
 			local d = (root.Position - Vector3.new(0, 0, 0)).Magnitude
 			if d < dist then dist = d; closest = enemy end
@@ -124,14 +109,14 @@ local function FindTarget(range: number)
 	return closest
 end
 
-
 function TowerService.Initialize()
-	print("--- ADVANCED TOWER BRAIN ONLINE (NO SAVE DATA) ---")
-
-
 	local currentStats = TowerService.GetStats()
 	CurrentHealth = currentStats.MaxHealth
-
+	
+	task.spawn(function()
+		task.wait(1.5)
+		UpdateVisualHealthHUD(currentStats)
+	end)
 
 	task.spawn(function()
 		while true do
@@ -140,17 +125,13 @@ function TowerService.Initialize()
 				local stats = TowerService.GetStats()
 				if stats.HealthRegen > 0 and CurrentHealth < stats.MaxHealth then
 					CurrentHealth = math.min(stats.MaxHealth, CurrentHealth + stats.HealthRegen)
-
-					local mainTower = workspace:FindFirstChild("MainTower")
-					if mainTower then
-						local label = mainTower:FindFirstChild("HealthLabel", true) :: TextLabel
-						if label then label.Text = math.floor(CurrentHealth) .. " / " .. stats.MaxHealth end
-					end
+					UpdateVisualHealthHUD(stats)
 				end 
+			else
+				break
 			end 
 		end 
 	end) 
-
 
 	task.spawn(function()
 		local rapidFireEndTime = 0
@@ -163,8 +144,8 @@ function TowerService.Initialize()
 			local activeCooldown = isRapidActive and (stats.FireRate * 0.25) or stats.FireRate
 
 			if target then
-				local hum = target:FindFirstChild("Humanoid") :: Humanoid
-				local root = target:FindFirstChild("HumanoidRootPart") :: BasePart
+				local hum = target:FindFirstChild("Humanoid") :: Humanoid?
+				local root = target:FindFirstChild("HumanoidRootPart") :: BasePart?
 
 				if hum and root and hum.Health > 0 then
 					local isCrit = math.random() < stats.CritChance
@@ -172,16 +153,14 @@ function TowerService.Initialize()
 					local finalDmg = isCrit and (baseDamage * stats.CritMultiplier) or baseDamage
 
 					hum.Health = hum.Health - finalDmg
-					CreateLaser(Vector3.new(0, 7.5, 0), root.Position, isRapidActive)
-
+					CreateLaser(Vector3.new(0, 5, 0), root.Position, isRapidActive)
 
 					if stats.LifeSteal > 0 then
-						local healAmount = finalDmg * stats.LifeSteal
-						CurrentHealth = math.min(stats.MaxHealth, CurrentHealth + healAmount)
+						CurrentHealth = math.min(stats.MaxHealth, CurrentHealth + (finalDmg * stats.LifeSteal))
+						UpdateVisualHealthHUD(stats)
 					end
 
 					if not isRapidActive and math.random() < stats.RapidChance then
-						print(" RAPID FIRE PROC! Bursting speed for " .. stats.RapidDuration .. "s!")
 						rapidFireEndTime = tick() + stats.RapidDuration
 					end
 
@@ -200,7 +179,6 @@ end
 function TowerService.AddCredits(amount: number)
 	if gameIsOver then return end
 	Credits += amount
-	print(" Credits Balance Updated: " .. Credits)
 end
 
 function TowerService.RewardKill(maxHealth: number)
@@ -210,23 +188,29 @@ end
 
 function TowerService.RewardWaveClear(waveNumber: number)
 	local clearBonus = 50 + (waveNumber * 25) 
-	print("🎉 WAVE COMPLETE! Bonus Awarded: $" .. clearBonus)
 	TowerService.AddCredits(clearBonus)
 end
 
 function TowerService.Upgrade(statName: string)
 	if gameIsOver then return end
-	if Upgrades[statName] ~= nil then
-		local currentLevel = Upgrades[statName]
+	local cleanStatName = string.gsub(statName, "^Upgrade", "")
+	
+	if Upgrades[cleanStatName] ~= nil then
+		local currentLevel = Upgrades[cleanStatName]
 		local cost = UPGRADE_BASE_COST * currentLevel
 		if Credits >= cost then
 			Credits -= cost
-			Upgrades[statName] += 1
-			print(" Upgraded " .. statName .. " to Level " .. Upgrades[statName])
-		else
-			print(" Insufficient funds for " .. statName .. "! Needs: " .. cost)
+			Upgrades[cleanStatName] += 1
+			if cleanStatName == "MaxHealth" then
+				local stats = TowerService.GetStats()
+				UpdateVisualHealthHUD(stats)
+			end
 		end
 	end
+end
+
+function TowerService.IsGameOver(): boolean
+	return gameIsOver
 end
 
 return TowerService
