@@ -1,8 +1,15 @@
-# Project place file
-/projekat.rbxlx
-
 # Roblox Studio lock files
 /*.rbxlx.lock
 /*.rbxl.lock
+/projekat.rbxlx
+*.rbxl
 
+# SWS Toolchain i paketi 
+Packages/
+ServerPackages/
+.rojo/
 sourcemap.json
+
+# VS Code i OS smeće
+.vscode/
+.DS_Store

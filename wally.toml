@@ -1,0 +1,11 @@
+[package]
+name = "hp-gaming/projekat"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[dependencies]
+# STABLE OFFICIALLY SUPPORTED PRODUCTION VERSIONS:
+React = "jsdotlua/react@17.1.0"
+ReactRoblox = "jsdotlua/react-roblox@17.1.0"
+Trove = "sleitnick/trove@1.3.0"
