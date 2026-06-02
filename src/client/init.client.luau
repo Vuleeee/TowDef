@@ -2,7 +2,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-
 local controllersFolder = script:FindFirstChild("Controllers") or script.Parent:FindFirstChild("Controllers")
 local uiFolder = script:FindFirstChild("UI") or script.Parent:FindFirstChild("UI")
 
@@ -12,6 +11,7 @@ if not controllersFolder or not uiFolder then
 end
 
 assert(controllersFolder and uiFolder, "[Bootstrap Fault]: Folders missing from replication tree!")
+
 
 local cameraModule = controllersFolder:FindFirstChild("CameraSetupController") :: ModuleScript?
 if cameraModule then
@@ -27,26 +27,62 @@ if cameraModule then
 	end
 end
 
-local gameOverModule = controllersFolder:FindFirstChild("GameOverHandler") :: ModuleScript?
+local gameOverModule = controllersFolder:FindFirstChild("GameOverController") :: ModuleScript?
 if gameOverModule then
-	local success, handler = pcall(function()
+	local success, controller = pcall(function()
 		return require(gameOverModule)
 	end)
 	
-	if success and handler then
+	if success and controller then
 		task.spawn(function()
-			if handler.Start then
-				handler:Start()
-			elseif handler.Initialize then
-				handler:Initialize()
+			if controller.Start then
+				controller:Start()
+			elseif controller.Initialize then
+				controller:Initialize()
 			end
 		end)
 	else
-		warn("[Client Boot Error]: broke require for GameOverHandler: " .. tostring(handler))
+		warn("[Client Boot Error]: broke require for GameOverController: " .. tostring(controller))
 	end
 else
-	warn("[Client Boot Error]: File 'GameOverHandler' dont exist in Controllers folder!")
+	warn("[Client Boot Error]: File 'GameOverController' dont exist in Controllers folder!")
 end
+
+local npcInterfaceModule = controllersFolder:FindFirstChild("NpcInterfaceController") :: ModuleScript?
+if npcInterfaceModule then
+	local success, npcController = pcall(require, npcInterfaceModule)
+	if success and npcController then
+		task.spawn(function()
+			if npcController.Start then
+				npcController:Start()
+			elseif npcController.Initialize then
+				npcController:Initialize()
+			end
+		end)
+	end
+else
+	warn("[Client Boot Error]: File 'NpcInterfaceController' dont exist in Controllers folder!")
+end
+
+
+local towerInterfaceModule = controllersFolder:FindFirstChild("TowerInterfaceController") 
+	or controllersFolder:FindFirstChild("TowerInterfaceControler") :: ModuleScript?
+
+if towerInterfaceModule then
+	local success, towerController = pcall(require, towerInterfaceModule)
+	if success and towerController then
+		task.spawn(function()
+			if towerController.Start then
+				towerController:Start()
+			elseif towerController.Initialize then
+				towerController:Initialize()
+			end
+		end)
+	end
+else
+	warn("⚠️ [Client Boot Warning]: 'TowerInterfaceController' nije pronađen u src/client/Controllers! Proveri ime fajla.")
+end
+
 
 local function BootReactUI()
 	local packages = ReplicatedStorage:WaitForChild("Packages", 5)
@@ -74,7 +110,6 @@ local function BootReactUI()
 		local ReadyButton = require(readyButtonModule)
 		
 		local root = ReactRoblox.createRoot(mainHUD)
-		
 		root:render(React.createElement(ReadyButton))
 	else
 		warn(" [UI Error]: ReadyButton modul not found in UI folder!")

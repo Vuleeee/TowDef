@@ -57,20 +57,20 @@ function LaserBeam:Fire()
 	end
 
 	local startTime = tick()
-	local duration = 0.12 -- Koliko dugo zrak svetli na ekranu
+	local duration = 0.12 
 	
 	local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	local tween = TweenService:Create(self.Instance, tweenInfo, {
 		Transparency = 1,
-		Size = Vector3.new(0.05, 0.05, self.Instance.Size.Z) -- Sužava se, ali ne gubi dužinu!
+		Size = Vector3.new(0.05, 0.05, self.Instance.Size.Z)
 	})
 	tween:Play()
 
 	while tick() - startTime < duration and self.Instance and self.Target and self.Target.Parent do
 		self:UpdateBeam()
-		task.wait() -- Čekamo sledeći frejm
+		task.wait() 
 	end
-	
+	--
 	if self.Target and self.Target.Parent and self.LaserHitEvent then
 		self.LaserHitEvent:Fire(self.Target, self.Damage)
 	end

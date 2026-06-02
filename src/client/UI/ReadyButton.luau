@@ -20,7 +20,7 @@ local function ReadyButton(props: any)
 		TextSize = 22,
 		TextColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
-		ZIndex = 10, -- Osiguravamo da dugme iskoči ispred svih ostalih grafičkih slojeva
+		ZIndex = 10, 
 		
 		[React.Event.MouseButton1Click] = function()
 			if readyEvent then

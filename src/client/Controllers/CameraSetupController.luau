@@ -2,7 +2,7 @@
 local CameraSetupController = {}
 local RunService = game:GetService("RunService")
 
-local CAMERA_HEIGHT = 140 -- Visina iznad mape
+local CAMERA_HEIGHT = 140
 local MAP_CENTER = Vector3.new(0, 0, 0)
 
 function CameraSetupController.Start()

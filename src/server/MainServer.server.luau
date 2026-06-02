@@ -8,13 +8,12 @@ local EnemyFactory = require(ServerScriptService.Server.Services.EnemyFactory)
 local currentWave = 1
 local waveInProgress = false
 
-
 local function StartNextWave()
 	if waveInProgress or TowerService.IsGameOver() then return end
 	waveInProgress = true
-
+	
 	EnemyFactory.SetWave(currentWave)
-
+	
 	local enemiesToSpawn = 5 + (currentWave * 5)
 	
 	task.spawn(function()
@@ -28,9 +27,9 @@ local function StartNextWave()
 		end
 		
 		if currentWave % 10 == 0 and not TowerService.IsGameOver() then
-			task.wait(2.0) -- Kratka dramatična pauza pre dolaska gazde)
+			task.wait(2.0)
 			
-			local spawnPos = Vector3.new(100, 3, 0) -- Boss ide pravo po sredini mape
+			local spawnPos = Vector3.new(100, 3, 0)
 			local bossObject = EnemyFactory.new(spawnPos)
 			
 			if bossObject.Type ~= "Boss" then
@@ -43,12 +42,15 @@ local function StartNextWave()
 			end
 		end
 		
+		-- Aktivno pratimo broj živih neprijatelja pre zatvaranja runde
 		while EnemyFactory.GetActiveCount() > 0 and not TowerService.IsGameOver() do
 			task.wait(1.0)
 		end
 		
+		-- USPEŠAN ZAVRŠETAK - RESET ZA SLEDEĆI KLIK
 		if not TowerService.IsGameOver() then
 			TowerService.RewardWaveClear(currentWave)
+			
 			currentWave += 1
 			waveInProgress = false
 		end
@@ -64,11 +66,9 @@ local function BootSystem()
 			if waveInProgress then
 				return
 			end
-			
 			StartNextWave()
 		end)
 	else
-		warn(" [MainServer]: ReadyEvent notfound ReplicatedStorage!")
 	end
 end
 

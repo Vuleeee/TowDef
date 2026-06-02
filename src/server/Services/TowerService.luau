@@ -1,24 +1,40 @@
 --!strict
 local TowerService = {}
+
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local EnemyFactory = require(script.Parent.EnemyFactory)
-local LaserBeam = require(ServerScriptService.Server.Objects.LaserBeam)
+local laserModule = ReplicatedStorage:FindFirstChild("LaserBeam", true) :: ModuleScript?
 
-local Credits = 100 
-local CurrentHealth = 1000
+if not laserModule then
+
+	task.wait(3.0)
+	laserModule = ReplicatedStorage:FindFirstChild("LaserBeam", true) :: ModuleScript?
+end
+
+if not laserModule then
+	error("❌ [Kritična Greška]: Modul 'LaserBeam' uopšte ne postoji u ReplicatedStorage! Proveri gde ti stoji fajl u VS Code-u.")
+end
+
+local LaserBeam = require(laserModule)
+
+local currentHealth = 1000
+local maxHealth = 1000
+local credits = 200 
 local gameIsOver = false
 
 local Upgrades = {
-	Damage = 1,
-	Range = 1,              
-	FireRate = 1,
+
+	Damage = 0,
+	FireRate = 0,
+	Range = 0,
 	CritChance = 0,
-	CritMultiplier = 1,
+	CritMultiplier = 0,
 	RapidFireChance = 0,
 	RapidFireDuration = 0,
-	MaxHealth = 1,
+	
+
+	MaxHealth = 0,
 	HealthRegen = 0,
 	PercentageDefense = 0,
 	AbsoluteDefense = 0,
@@ -26,289 +42,216 @@ local Upgrades = {
 	LifeSteal = 0
 }
 
-local UPGRADE_BASE_COST = 50
+
+local laserHitEvent: BindableEvent
+local gameOverEvent: RemoteEvent
+
 
 function TowerService.GetStats()
 	return {
-		Damage = 20 + (Upgrades.Damage * 10),
-		FireRate = 1 / (1 + (Upgrades.FireRate * 0.15)),
-		CritChance = Upgrades.CritChance * 0.05,
-		CritMultiplier = 2.0 + (Upgrades.CritMultiplier * 0.25),
-		RapidChance = Upgrades.RapidFireChance * 0.02,
-		RapidDuration = Upgrades.RapidFireDuration * 0.5,
-		MaxHealth = 1000 + (Upgrades.MaxHealth * 250),
-		HealthRegen = Upgrades.HealthRegen * 2,
-		PercentDefense = math.min(0.75, Upgrades.PercentageDefense * 0.03),
-		AbsoluteDefense = Upgrades.AbsoluteDefense * 1.5,
-		ThornDamage = Upgrades.ThornDamage * 3,
-		LifeSteal = Upgrades.LifeSteal * 0.02,
-		Credits = Credits
+		-- Napad
+		Damage = 20 + (Upgrades.Damage * 8),
+		FireRate = math.max(0.15, 1.0 - (Upgrades.FireRate * 0.05)),
+		Range = 50 + (Upgrades.Range * 5),
+		CritChance = 5 + (Upgrades.CritChance * 2), 
+		CritMultiplier = 1.5 + (Upgrades.CritMultiplier * 0.1), 
+		RapidFireChance = 0 + (Upgrades.RapidFireChance * 1.5),
+		RapidFireDuration = 3 + (Upgrades.RapidFireDuration * 0.5),
+		
+	
+		MaxHealth = 1000 + (Upgrades.MaxHealth * 150),
+		HealthRegen = 0 + (Upgrades.HealthRegen * 2),
+		PercentageDefense = math.min(80, 0 + (Upgrades.PercentageDefense * 1.5)), 
+		AbsoluteDefense = 0 + (Upgrades.AbsoluteDefense * 1),
+		ThornDamage = 0 + (Upgrades.ThornDamage * 5),
+		LifeSteal = 0 + (Upgrades.LifeSteal * 1.0),
+		
+
+		Credits = credits,
+		GameIsOver = gameIsOver
 	}
-end
-
-local function UpdateVisualHealthHUD(stats: any)
-	local mainTower = workspace:FindFirstChild("MainTower")
-	if not mainTower then return end 
-	
-	local visualBar = mainTower:FindFirstChild("Bar", true) :: Frame?
-	
-	if not visualBar then
-		local corePart = mainTower:FindFirstChild("HumanoidRootPart") :: BasePart? or mainTower:FindFirstChildWhichIsA("BasePart")
-		if corePart then
-			local billboard = Instance.new("BillboardGui")
-			billboard.Name = "TowerHealthGui"
-			billboard.Size = UDim2.new(10, 0, 1.2, 0) -- Masivan bar jer je kula velika
-			billboard.AlwaysOnTop = true
-			billboard.StudsOffset = Vector3.new(0, corePart.Size.Y / 2 + 4, 0) -- Stavlja ga tačno na krov kule
-			billboard.Parent = corePart
-			
-			local bgFrame = Instance.new("Frame")
-			bgFrame.Name = "Background"
-			bgFrame.Size = UDim2.new(1, 0, 1, 0)
-			bgFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-			bgFrame.BorderSizePixel = 0
-			bgFrame.Parent = billboard
-			
-			local barFrame = Instance.new("Frame")
-			barFrame.Name = "Bar"
-			barFrame.Size = UDim2.new(1, 0, 1, 0)
-			barFrame.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
-			barFrame.BorderSizePixel = 0
-			barFrame.Parent = bgFrame
-			
-			visualBar = barFrame
-		end
-	end
-	
-	if visualBar and visualBar:IsA("Frame") then
-		local healthRatio = math.clamp(CurrentHealth / stats.MaxHealth, 0, 1)
-		visualBar.Size = UDim2.new(healthRatio, 0, 1, 0)
-		visualBar.BackgroundColor3 = Color3.fromRGB(255 * (1 - healthRatio), 255 * healthRatio, 0)
-	end
-end
-
-function TowerService.TakeDamage(amount: number, attackerNpc: Model?)
-	if gameIsOver then return end
-	local stats = TowerService.GetStats()
-
-	local incomingDamage = amount
-	incomingDamage = incomingDamage - stats.AbsoluteDefense
-	incomingDamage = incomingDamage * (1 - stats.PercentDefense)
-	incomingDamage = math.max(1, math.floor(incomingDamage)) 
-
-	CurrentHealth = math.max(0, CurrentHealth - incomingDamage)
-
-	UpdateVisualHealthHUD(stats)
-
-	if CurrentHealth <= 0 then
-		gameIsOver = true
-		
-		local GameOverEvent = ReplicatedStorage:WaitForChild("GameOverEvent", 5) :: RemoteEvent?
-		if GameOverEvent then
-			GameOverEvent:FireAllClients()
-		else
-			warn("[TowerService Warning]: GameOverEvent missing from ReplicatedStorage tree!")
-		end
-
-		local enemyFolder = workspace:FindFirstChild("Enemies")
-		if enemyFolder then
-			enemyFolder:ClearAllChildren()
-		end
-	end
-end
-
-local function FindTarget(range: number): (Instance?)
-	local folder = workspace:FindFirstChild("Enemies")
-	if not folder then return nil end
-	
-	local closest: Instance?, dist = nil, range
-	for _, enemy in ipairs(folder:GetChildren()) do
-		if enemy.Name == "MainTower" then continue end
-		
-		local targetPosition: Vector3? = nil
-		local isAlive = false
-		
-		if enemy:IsA("BasePart") then
-			local currentHp = enemy:GetAttribute("Health") :: number? or 0
-			if currentHp > 0 then
-				targetPosition = enemy.Position
-				isAlive = true
-			end
-			
-		elseif enemy:IsA("Model") then
-			local root = enemy:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local hum = enemy:FindFirstChild("Humanoid") :: Humanoid?
-			if root and hum and hum.Health > 0 then
-				targetPosition = root.Position
-				isAlive = true
-			end
-		end
-		
-		if isAlive and targetPosition then
-			local d = (targetPosition - Vector3.new(0, 0, 0)).Magnitude
-			if d < dist then 
-				dist = d
-				closest = enemy
-			end
-		end
-	end
-	return closest
-end
-
-function TowerService.Initialize()
-	assert(workspace:FindFirstChild("MainTower"), "[TowerService Critical Fault]: Workspace is missing the 'MainTower' object model.")
-
-	local currentStats = TowerService.GetStats()
-	CurrentHealth = currentStats.MaxHealth
-	
-	local laserHitEvent = ServerScriptService:FindFirstChild("LaserHitEvent") :: BindableEvent?
-	if not laserHitEvent then
-		laserHitEvent = Instance.new("BindableEvent")
-		laserHitEvent.Name = "LaserHitEvent"
-		laserHitEvent.Parent = ServerScriptService
-	end
-
-	laserHitEvent.Event:Connect(function(hitEnemy: Instance, rawDamage: number)
-		if gameIsOver or not hitEnemy or not hitEnemy.Parent then return end
-		
-		local stats = TowerService.GetStats()
-		
-		local isCrit = math.random() < stats.CritChance
-		local finalDmg = isCrit and (rawDamage * stats.CritMultiplier) or rawDamage
-		
-		local isDead = false
-		local maxHpForReward = 100
-		
-		if hitEnemy:IsA("BasePart") then
-			local enemyPart = hitEnemy :: BasePart
-
-
-			local enemyObject = EnemyFactory.GetFromPart(enemyPart)
-			
-			if enemyObject then
-				local isDead = enemyObject:TakeDamage(finalDmg)
-				maxHpForReward = enemyObject.MaxHealth
-				if isDead then
-					isDead = true
-				end
-			else
-				local currentHealth = enemyPart:GetAttribute("Health") :: number? or 100
-				local newHealth = math.max(0, currentHealth - finalDmg)
-				enemyPart:SetAttribute("Health", newHealth)
-				maxHpForReward = enemyPart:GetAttribute("MaxHealth") :: number? or 100
-				
-				if newHealth <= 0 then
-					isDead = true
-					enemyPart.Parent = nil
-				end
-			end
-			
-		elseif hitEnemy:IsA("Model") or (hitEnemy.Parent and hitEnemy.Parent:IsA("Model")) then
-			local model = if hitEnemy:IsA("Model") then hitEnemy else hitEnemy.Parent
-			local targetModel = model :: Model
-			
-			local hum = targetModel:FindFirstChild("Humanoid") :: Humanoid?
-			if hum then
-				hum.Health = math.max(0, hum.Health - finalDmg)
-				maxHpForReward = hum.MaxHealth
-				if hum.Health <= 0 then
-					isDead = true
-					targetModel:Destroy()
-				end
-			end
-		end
-		
-		if stats.LifeSteal > 0 then
-			CurrentHealth = math.min(stats.MaxHealth, CurrentHealth + (finalDmg * stats.LifeSteal))
-			UpdateVisualHealthHUD(stats)
-		end
-		
-		if isDead then
-			TowerService.RewardKill(maxHpForReward)
-		end
-	end)
-	task.spawn(function()
-		task.wait(1.5)
-		UpdateVisualHealthHUD(currentStats)
-	end)
-
-	task.spawn(function()
-		while not gameIsOver do
-			task.wait(1.0)
-			local stats = TowerService.GetStats()
-			if stats.HealthRegen > 0 and CurrentHealth < stats.MaxHealth then
-				CurrentHealth = math.min(stats.MaxHealth, CurrentHealth + stats.HealthRegen)
-				UpdateVisualHealthHUD(stats)
-			end 
-		end 
-	end) 
-
-	task.spawn(function()
-		local rapidFireEndTime = 0
-
-		while not gameIsOver do
-			local stats = TowerService.GetStats()
-			local target = FindTarget(60 + (Upgrades.Range * 15))
-
-			local isRapidActive = tick() < rapidFireEndTime
-			local activeCooldown = isRapidActive and (stats.FireRate * 0.25) or stats.FireRate
-
-			if target then
-				local mainTower = workspace:FindFirstChild("MainTower")
-				local spawnPosition = Vector3.new(0, 15, 0)
-				
-				if mainTower then
-					local towerPart = mainTower:FindFirstChild("HumanoidRootPart") :: BasePart? or mainTower:FindFirstChildWhichIsA("BasePart")
-					if towerPart then
-						spawnPosition = towerPart.Position + Vector3.new(0, towerPart.Size.Y / 2, 0)
-					end
-				end
-
-				LaserBeam.new(spawnPosition, target, stats.Damage)
-
-				if not isRapidActive and math.random() < stats.RapidChance then
-					rapidFireEndTime = tick() + stats.RapidDuration
-				end
-			end 
-			task.wait(activeCooldown)
-		end 
-	end) 
-end
-
-function TowerService.AddCredits(amount: number)
-	if gameIsOver then return end
-	Credits += amount
-end
-
-function TowerService.RewardKill(maxHealth: number)
-	local dynamicReward = 10 + math.floor(maxHealth * 0.05)
-	TowerService.AddCredits(dynamicReward)
-end
-
-function TowerService.RewardWaveClear(waveNumber: number)
-	local clearBonus = 50 + (waveNumber * 25) 
-	TowerService.AddCredits(clearBonus)
 end
 
 function TowerService.Upgrade(statName: string)
 	if gameIsOver then return end
-
-	local cleanStatName = string.gsub(statName, "^Upgrade", "")
+	if Upgrades[statName] == nil then
+		warn(" [TowerService]: Stat pod nazivom '" .. tostring(statName) .. "' ne postoji u bazi!")
+		return
+	end
 	
-	if Upgrades[cleanStatName] ~= nil then
-		local currentLevel = Upgrades[cleanStatName]
-		local cost = UPGRADE_BASE_COST * currentLevel
+	local currentLevel = Upgrades[statName]
+	local cost = 50 * (currentLevel + 1)
+	
+	if credits >= cost then
+		credits -= cost
+		Upgrades[statName] += 1
 		
-		if Credits >= cost then
-			Credits -= cost
-			Upgrades[cleanStatName] += 1
-			
-			if cleanStatName == "MaxHealth" then
-				local stats = TowerService.GetStats()
-				UpdateVisualHealthHUD(stats)
+		if statName == "MaxHealth" then
+			local stats = TowerService.GetStats()
+			local oldMax = maxHealth
+			maxHealth = stats.MaxHealth
+			currentHealth += (maxHealth - oldMax)
+		end
+		
+		TowerService.SyncAttributesWithClient()
+	else
+	end
+end
+
+
+function TowerService.SyncAttributesWithClient()
+	local towerModel = workspace:FindFirstChild("MainTower")
+	if towerModel then
+		towerModel:SetAttribute("Health", currentHealth)
+		towerModel:SetAttribute("MaxHealth", maxHealth)
+	end
+end
+
+function TowerService.RewardKill(npcMaxHealth: number)
+	if gameIsOver then return end
+	local reward = 10 + math.floor(npcMaxHealth * 0.05)
+	credits += reward
+	TowerService.SyncAttributesWithClient()
+end
+
+function TowerService.RewardWaveClear(waveNumber: number)
+	if gameIsOver then return end
+	local bonus = 50 + (waveNumber * 25)
+	credits += bonus
+	TowerService.SyncAttributesWithClient()
+end
+
+function TowerService.TakeDamage(amount: number)
+	if gameIsOver then return end
+	
+	local stats = TowerService.GetStats()
+	
+	local damageAfterAbs = math.max(0, amount - stats.AbsoluteDefense)
+	
+	local reductionMultiplier = 1 - (stats.PercentageDefense / 100)
+	local finalDamage = math.floor(damageAfterAbs * reductionMultiplier)
+	
+	if amount > 0 and finalDamage <= 0 then
+		finalDamage = 1
+	end
+	
+	currentHealth = math.max(0, currentHealth - finalDamage)
+
+	
+	TowerService.SyncAttributesWithClient()
+	
+	if currentHealth <= 0 then
+		gameIsOver = true
+		print("💀 [TowerService]: KULA JE UNIŠTENA! KRAJ IGRE.")
+		
+		if gameOverEvent then
+			gameOverEvent:FireAllClients()
+		end
+		
+		local folder = workspace:FindFirstChild("Enemies")
+		if folder then folder:ClearAllChildren() end
+	end
+end
+
+local function FindTarget(towerPos: Vector3, range: number): Instance?
+	local enemiesFolder = workspace:FindFirstChild("Enemies")
+	if not enemiesFolder then return nil end
+	
+	local closestEnemy: Instance? = nil
+	local shortestDistance = range
+	
+	for _, child in ipairs(enemiesFolder:GetChildren()) do
+		if child:IsA("BasePart") then
+			local hp = (child:GetAttribute("Health") :: number) or 0
+			if hp > 0 then
+				local distance = (towerPos - child.Position).Magnitude
+				if distance < shortestDistance then
+					shortestDistance = distance
+					closestEnemy = child
+				end
 			end
 		end
 	end
+	
+	return closestEnemy
+end
+
+function TowerService.Initialize()
+	
+	gameIsOver = false
+	local stats = TowerService.GetStats()
+	maxHealth = stats.MaxHealth
+	currentHealth = maxHealth
+	
+	laserHitEvent = ServerScriptService:FindFirstChild("LaserHitEvent") or Instance.new("BindableEvent", ServerScriptService)
+	laserHitEvent.Name = "LaserHitEvent"
+	
+	gameOverEvent = ReplicatedStorage:FindFirstChild("GameOverEvent") or Instance.new("RemoteEvent", ReplicatedStorage)
+	gameOverEvent.Name = "GameOverEvent"
+	
+	TowerService.SyncAttributesWithClient()
+	
+	laserHitEvent.Event:Connect(function(target: Instance, damageAmount: number)
+		if gameIsOver or not target or not target.Parent then return end
+		
+		local EnemyFactory = require(ServerScriptService.Server.Services.EnemyFactory)
+		local enemyObject = EnemyFactory.GetFromPart(target)
+		
+		if enemyObject then
+			local currentStats = TowerService.GetStats()
+			local finalDamage = damageAmount
+			local isCrit = false
+			
+			if math.random(1, 100) <= currentStats.CritChance then
+				isCrit = true
+				finalDamage = math.floor(finalDamage * currentStats.CritMultiplier)
+			end
+			
+			
+			local npcMaxHp = enemyObject.MaxHealth
+			local isKilled = enemyObject:TakeDamage(finalDamage)
+			
+			if currentStats.LifeSteal > 0 then
+				local hpRegen = math.floor(finalDamage * (currentStats.LifeSteal / 100))
+				if hpRegen > 0 then
+					currentHealth = math.min(maxHealth, currentHealth + hpRegen)
+					TowerService.SyncAttributesWithClient()
+				end
+			end
+			
+			if isKilled then
+				TowerService.RewardKill(npcMaxHp)
+			end
+		end
+	end)
+	
+	task.spawn(function()
+		while not gameIsOver do
+			task.wait(1.0)
+			local currentStats = TowerService.GetStats()
+			if currentStats.HealthRegen > 0 and currentHealth < maxHealth then
+				currentHealth = math.min(maxHealth, currentHealth + currentStats.HealthRegen)
+				TowerService.SyncAttributesWithClient()
+			end
+		end
+	end)
+	
+	task.spawn(function()
+		local towerModel = workspace:WaitForChild("MainTower", 10)
+		local firePoint = towerModel and towerModel:FindFirstChild("PrimaryPart") or nil
+		
+		while not gameIsOver do
+			local currentStats = TowerService.GetStats()
+			local spawnPos = firePoint and firePoint.Position or Vector3.new(0, 10, 0)
+			
+			local target = FindTarget(spawnPos, currentStats.Range)
+			if target then
+				LaserBeam.new(spawnPos, target, currentStats.Damage, currentStats.Range)
+			end
+			
+			task.wait(currentStats.FireRate)
+		end
+	end)
 end
 
 function TowerService.IsGameOver(): boolean

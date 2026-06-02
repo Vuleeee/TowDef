@@ -1,13 +1,13 @@
 --!strict
-local GameOverHandler = {}
+local GameOverController = {}
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
-function GameOverHandler.Start()
+function GameOverController.Start()
 	local gameOverEvent = ReplicatedStorage:WaitForChild("GameOverEvent", 10) :: RemoteEvent?
 	
 	if not gameOverEvent then
-		warn(" [GameOverHandler Error]: GameOverEvent not found in ReplicatedStorage!")
+		warn(" [GameOverController Error]: GameOverEvent not found in ReplicatedStorage!")
 		return
 	end
 
@@ -27,21 +27,21 @@ function GameOverHandler.Start()
 			gameOverLabel.Name = "GameOverLabel"
 			gameOverLabel.Size = UDim2.new(1, 0, 1, 0)
 			gameOverLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-			gameOverLabel.BackgroundTransparency = 0.5 -- Blago zamračena pozadina
+			gameOverLabel.BackgroundTransparency = 0.5
 			gameOverLabel.Text = "GAME OVER"
 			gameOverLabel.Font = Enum.Font.GothamBold
 			gameOverLabel.TextSize = 60
-			gameOverLabel.TextColor3 = Color3.fromRGB(231, 76, 60) -- Jarko crvena boja
+			gameOverLabel.TextColor3 = Color3.fromRGB(231, 76, 60) 
 			gameOverLabel.Parent = mainHUD
 			
 		else
-			warn(" [GameOverHandler Error]: MainHUD not found in PlayerGui-ju!")
+			warn(" [GameOverController Error]: MainHUD not found in PlayerGui-ju!")
 		end
 	end)
 end
 
-function GameOverHandler.Initialize()
-	GameOverHandler.Start()
+function GameOverController.Initialize()
+	GameOverController.Start()
 end
 
-return GameOverHandler
+return GameOverController
